@@ -12,7 +12,8 @@ from .models.nunit import (AttachmentsType, AttachmentType, EnvironmentType,
                            FailureType, PropertyBagType, PropertyType,
                            ReasonType, TestCaseElementType, TestFilterType,
                            TestResultType, TestRunStateType, TestRunType,
-                           TestStatusType, TestSuiteElementType,
+                           TestStatusType, TestSuiteElementType, SettingsType,
+                           SettingType,
                            TestSuiteTypeType, ValueMatchFilterType)
 
 FRAMEWORK_VERSION = "3.6.2"  # Nunit version this was based on
@@ -116,6 +117,18 @@ def _format_filters(filters_):
     )
 
 
+def _format_settings(settings):
+    if not settings:
+        return None
+
+    return SettingsType(
+        setting=[
+            SettingType(item=None, name=name, value=value)
+            for name, value in sorted(settings.items())
+        ]
+    )
+
+
 def _getlocale():
     # See https://github.com/pytest-dev/pytest-nunit/pull/73
     with warnings.catch_warnings():
@@ -212,7 +225,7 @@ class NunitTestRun(object):
                     property=[PropertyType(name="python_version", value=sys.version)]
                 ),
                 environment=self.environment,
-                settings=None,
+                settings=_format_settings(self.nunitxml.settings),
                 failure=None,
                 reason=None,
                 output=None,
