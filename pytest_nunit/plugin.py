@@ -45,6 +45,26 @@ else:
     max_with_default = max
 
 
+def _stringify_setting(value):
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        return " ".join(str(item) for item in value)
+    return str(value)
+
+
+def _collect_runtime_settings(config):
+    rootdir = getattr(config, "rootpath", getattr(config, "rootdir", ""))
+    inifile = getattr(config, "inipath", getattr(config, "inifile", None))
+    settings = {
+        "rootdir": rootdir,
+        "inifile": inifile,
+        "nunit_suite_name": config.getini("nunit_suite_name"),
+        "nunit_attach_on": config.getini("nunit_attach_on"),
+    }
+    return {name: _stringify_setting(value) for name, value in settings.items()}
+
+
 def pytest_addoption(parser):
     """Allow export settings on CLI."""
     group = parser.getgroup("terminal reporting")
@@ -111,6 +131,7 @@ def pytest_configure(config):
             show_user_domain=config.getini("nunit_show_user_domain"),
             attach_on=config.getini("nunit_attach_on"),
             filters=filters,
+            settings=_collect_runtime_settings(config),
         )
         config.pluginmanager.register(config._nunitxml)
 
@@ -267,6 +288,7 @@ class NunitXML:
         show_user_domain=False,
         attach_on="any",
         filters=None,
+        settings=None,
     ):
         logfile = os.path.expanduser(os.path.expandvars(logfile))
         self.logfile = os.path.normpath(os.path.abspath(logfile))
@@ -284,6 +306,7 @@ class NunitXML:
         log.debug("Attach on criteria : %s", attach_on)
         self.idrefindex = 100  # Create a unique ID counter
         self.filters = filters
+        self.settings = settings or {}
 
         self.node_descriptions = defaultdict(str)
         self.module_descriptions = defaultdict(str)
