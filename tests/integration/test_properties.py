@@ -2,6 +2,7 @@
 Test adding properties to tests
 """
 import os
+from pathlib import Path
 
 import xmlschema
 
@@ -102,6 +103,41 @@ def test_attachment(testdir, tmpdir):
     assert (
         out["test-suite"]["test-case"]["attachments"]["attachment"][0]["filePath"]
         == "file.pth"
+    )
+
+
+def test_attachment_pathlike(testdir, tmpdir):
+    """
+    Test an attachment path that implements os.PathLike
+    """
+    testdir.makepyfile(
+        """
+        from pathlib import Path
+
+
+        def test_basic(add_nunit_attachment):
+            add_nunit_attachment(Path("file.pth"), "desc")
+            assert 1 == 1
+    """
+    )
+    outfile = tmpdir.join("out.xml")
+    outfile_pth = str(outfile)
+
+    result = testdir.runpytest("-v", "--nunit-xml=" + outfile_pth)
+    result.stdout.fnmatch_lines(["*test_basic PASSED*"])
+    assert result.ret == 0
+    os.path.exists(outfile_pth)
+    xs = xmlschema.XMLSchema(
+        os.path.join(
+            os.path.abspath(os.path.dirname(__file__)),
+            "../../ext/nunit-src/TestResult.xsd",
+        ),
+        validation="lax",
+    )
+    out = xs.to_dict(outfile_pth)
+    assert (
+        out["test-suite"]["test-case"]["attachments"]["attachment"][0]["filePath"]
+        == str(Path("file.pth"))
     )
 
 

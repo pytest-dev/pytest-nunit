@@ -26,6 +26,12 @@ PytestFilters = namedtuple("PytestFilters", "keyword markers file_or_dir")
 ModuleReport = namedtuple("ModuleReport", "stats cases start stop duration")
 ParentlessNode = "PARENTLESS_NODE"
 
+
+def fsdecode(path):
+    if hasattr(os, "fsdecode"):
+        return os.fsdecode(path)
+    return path if isinstance(path, str) else str(path)
+
 if sys.version_info < (3,):
 
     def min_with_default(seq, default):
@@ -210,7 +216,7 @@ class _NunitNodeReporter:
         r = self.nunit_xml.cases[self.id]
         if r["attachments"] is None:
             r["attachments"] = {}
-        r["attachments"][file] = description
+        r["attachments"][fsdecode(file)] = description
 
     def finalize(self):
         """Capture finalize stage (required)."""
