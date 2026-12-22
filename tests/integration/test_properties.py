@@ -355,3 +355,102 @@ def test_no_docstring(testdir, tmpdir):
     assert out["test-suite"]["@skipped"] == 0
     assert out["test-suite"]["@label"] == ""
     assert out["test-suite"]["test-case"]["@label"] == ""
+
+
+def test_attachment_lifecycle(testdir, tmpdir):
+    """
+    Test attachments added during setup, call, and teardown
+    """
+    testdir.makepyfile(
+        """
+        from pathlib import Path
+        import pytest
+
+        @pytest.fixture
+        def attachment_fixture(add_nunit_attachment):
+            add_nunit_attachment(Path("setup.txt"), "from setup")
+            yield
+            add_nunit_attachment("teardown.txt", "from teardown")
+
+        def test_lifecycle(attachment_fixture, add_nunit_attachment):
+            add_nunit_attachment("call.txt", "from call")
+            assert 1 == 1
+    """
+    )
+    outfile = tmpdir.join("out.xml")
+    outfile_pth = str(outfile)
+
+    result = testdir.runpytest("-v", "--nunit-xml=" + outfile_pth)
+    result.stdout.fnmatch_lines(["*test_lifecycle PASSED*"])
+    assert result.ret == 0
+    assert os.path.exists(outfile_pth)
+    xs = xmlschema.XMLSchema(
+        os.path.join(
+            os.path.abspath(os.path.dirname(__file__)),
+            "../../ext/nunit-src/TestResult.xsd",
+        ),
+        validation="lax",
+    )
+    out = xs.to_dict(outfile_pth)
+    attachments = out["test-suite"]["test-case"]["attachments"]["attachment"]
+    assert [(a["filePath"], a["description"]) for a in attachments] == [
+        ("setup.txt", "from setup"),
+        ("call.txt", "from call"),
+        ("teardown.txt", "from teardown"),
+    ]
+
+
+def test_attachment_xdist(testdir, tmpdir):
+    """
+    Test attachments in NUnit XML when running with pytest-xdist
+    """
+    import pytest
+
+    pytest.importorskip("xdist")
+
+    testdir.makepyfile(
+        """
+        from pathlib import Path
+        import pytest
+
+        @pytest.fixture
+        def teardown_attachment(add_nunit_attachment):
+            yield
+            add_nunit_attachment("teardown.txt", "teardown desc")
+
+        @pytest.mark.parametrize("params", [(1, 1), (2, 1)])
+        def test_temp(params, add_nunit_attachment, teardown_attachment):
+            p = f"{params[0]}.txt"
+            add_nunit_attachment(Path(p), p)
+            assert params[0] == params[1]
+    """
+    )
+    outfile = tmpdir.join("out.xml")
+    outfile_pth = str(outfile)
+
+    result = testdir.runpytest("-v", "-n", "2", "--nunit-xml=" + outfile_pth)
+    assert result.ret == 1
+    assert os.path.exists(outfile_pth)
+    xs = xmlschema.XMLSchema(
+        os.path.join(
+            os.path.abspath(os.path.dirname(__file__)),
+            "../../ext/nunit-src/TestResult.xsd",
+        ),
+        validation="lax",
+    )
+    out = xs.to_dict(outfile_pth)
+    assert out["@total"] == 2, out
+    assert out["@passed"] == 1, out
+    assert out["@failed"] == 1, out
+    cases = {
+        case["@name"]: case["attachments"]["attachment"]
+        for case in out["test-suite"]["test-case"]
+    }
+    assert [
+        (a["filePath"], a["description"])
+        for a in cases["test_attachment_xdist.py::test_temp[params0]"]
+    ] == [("1.txt", "1.txt"), ("teardown.txt", "teardown desc")]
+    assert [
+        (a["filePath"], a["description"])
+        for a in cases["test_attachment_xdist.py::test_temp[params1]"]
+    ] == [("2.txt", "2.txt"), ("teardown.txt", "teardown desc")]

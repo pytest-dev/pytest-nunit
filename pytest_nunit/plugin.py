@@ -199,6 +199,13 @@ class _NunitNodeReporter:
             r["reason"] = testreport.caplog
         else:
             log.debug(testreport)
+            return
+
+        attachments = getattr(testreport, "_nunit_attachments", None)
+        if attachments:
+            if r["attachments"] is None:
+                r["attachments"] = {}
+            r["attachments"].update(attachments)
 
     def add_property(self, name, value):
         """Add custom property."""
@@ -236,23 +243,42 @@ def record_nunit_property(request):
     return attr_func
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Attach NUnit attachments recorded on the item to the TestReport."""
+    outcome = yield
+    report = outcome.get_result()
+    attachments = getattr(item, "_nunit_attachments", None)
+    if attachments:
+        report._nunit_attachments = dict(attachments)
+
+
 @pytest.fixture
 def add_nunit_attachment(request):
     """
     Add an attachment in Nunit output for the calling test
     """
+
     # Declare noop
     def add_attachment_noop(file, description):
         pass
 
-    attr_func = add_attachment_noop
+    nunit_enabled = (
+        getattr(request.config.option, "nunit_xmlpath", None)
+        or getattr(request.config, "_nunitxml", None) is not None
+    )
+    if not nunit_enabled:
+        return add_attachment_noop
 
-    nunitxml = getattr(request.config, "_nunitxml", None)
-    if nunitxml is not None:
-        node_reporter = nunitxml.node_reporter(request.node.nodeid)
-        attr_func = node_reporter.add_attachment
+    def add_attachment(file, description):
+        attachments = getattr(request.node, "_nunit_attachments", None)
+        if attachments is None:
+            attachments = {}
+            request.node._nunit_attachments = attachments
+        file_path = os.fspath(file) if isinstance(file, os.PathLike) else str(file)
+        attachments[file_path] = None if description is None else str(description)
 
-    return attr_func
+    return add_attachment
 
 
 class NunitXML:
