@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Include properties and attachments in the report when running with pytest-xdist
+
 ## 1.0.7 (26th February 2024)
 
 * Use lazy string formatting for logger by @tonybaloney in https://github.com/pytest-dev/pytest-nunit/pull/77

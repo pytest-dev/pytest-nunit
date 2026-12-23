@@ -199,22 +199,41 @@ class _NunitNodeReporter:
             r["reason"] = testreport.caplog
         else:
             log.debug(testreport)
+            return
 
-    def add_property(self, name, value):
-        """Add custom property."""
-        r = self.nunit_xml.cases[self.id]
-        r["properties"][name] = value
-
-    def add_attachment(self, file, description):
-        """Add test attachment."""
-        r = self.nunit_xml.cases[self.id]
-        if r["attachments"] is None:
-            r["attachments"] = {}
-        r["attachments"][file] = description
+        # Reports created by other plugins do not have these attributes.
+        r["properties"].update(getattr(testreport, "nunit_properties", {}))
+        attachments = getattr(testreport, "nunit_attachments", {})
+        if attachments:
+            r["attachments"] = attachments
 
     def finalize(self):
         """Capture finalize stage (required)."""
         log.debug("finalize")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Put the recorded data on the report, so it reaches the process that writes the XML."""
+    outcome = yield
+    report = outcome.get_result()
+    report.nunit_properties = dict(getattr(item, "_nunit_properties", {}))
+    report.nunit_attachments = dict(getattr(item, "_nunit_attachments", {}))
+
+
+def _recorder(node, attribute):
+    data = node.__dict__.setdefault(attribute, {})
+
+    def simple(value):
+        # xdist can only send simple types to the process that writes the XML
+        if value is None or isinstance(value, (str, int, float)):
+            return value
+        return str(value)
+
+    def record(key, value):
+        data[simple(key)] = simple(value)
+
+    return record
 
 
 @pytest.fixture
@@ -222,18 +241,7 @@ def record_nunit_property(request):
     """
     Add extra properties in the Nunit output for the calling test
     """
-    # Declare noop
-    def add_attr_noop(name, value):
-        pass
-
-    attr_func = add_attr_noop
-
-    nunitxml = getattr(request.config, "_nunitxml", None)
-    if nunitxml is not None:
-        node_reporter = nunitxml.node_reporter(request.node.nodeid)
-        attr_func = node_reporter.add_property
-
-    return attr_func
+    return _recorder(request.node, "_nunit_properties")
 
 
 @pytest.fixture
@@ -241,18 +249,7 @@ def add_nunit_attachment(request):
     """
     Add an attachment in Nunit output for the calling test
     """
-    # Declare noop
-    def add_attachment_noop(file, description):
-        pass
-
-    attr_func = add_attachment_noop
-
-    nunitxml = getattr(request.config, "_nunitxml", None)
-    if nunitxml is not None:
-        node_reporter = nunitxml.node_reporter(request.node.nodeid)
-        attr_func = node_reporter.add_attachment
-
-    return attr_func
+    return _recorder(request.node, "_nunit_attachments")
 
 
 class NunitXML:

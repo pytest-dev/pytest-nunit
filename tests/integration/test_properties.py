@@ -2,7 +2,9 @@
 Test adding properties to tests
 """
 import os
+from xml.etree import ElementTree
 
+import pytest
 import xmlschema
 
 
@@ -355,3 +357,58 @@ def test_no_docstring(testdir, tmpdir):
     assert out["test-suite"]["@skipped"] == 0
     assert out["test-suite"]["@label"] == ""
     assert out["test-suite"]["test-case"]["@label"] == ""
+
+
+@pytest.mark.parametrize("args", [[], ["-n", "2"]], ids=["no-xdist", "xdist"])
+def test_recorded_data_reaches_report(testdir, tmpdir, args):
+    """
+    Test properties and attachments of all test phases, also from xdist workers
+    """
+    if args:
+        pytest.importorskip("xdist")
+    testdir.makepyfile(
+        """
+        import os
+        import pytest
+
+        class PathLike(object):
+            def __str__(self):
+                return "path.txt"
+
+        @pytest.fixture
+        def fix(record_nunit_property, add_nunit_attachment):
+            record_nunit_property("setup", "a")
+            add_nunit_attachment("setup.txt", "from setup")
+            yield
+            record_nunit_property("teardown", "c")
+            add_nunit_attachment("teardown.txt", "from teardown")
+
+        @pytest.mark.parametrize("outcome", ["pass", "fail"])
+        def test_it(fix, record_nunit_property, add_nunit_attachment, outcome):
+            record_nunit_property("outcome", outcome)
+            add_nunit_attachment(PathLike(), outcome)
+            assert outcome == "pass"
+        """
+    )
+    outfile = tmpdir.join("out.xml")
+    result = testdir.runpytest("--nunit-xml=" + str(outfile), *args)
+    result.assert_outcomes(passed=1, failed=1)
+
+    cases = {}
+    for case in ElementTree.parse(str(outfile)).iter("test-case"):
+        properties = {p.get("name"): p.get("value") for p in case.iter("property")}
+        attachments = {
+            a.findtext("filePath"): a.findtext("description")
+            for a in case.iter("attachment")
+        }
+        cases[properties["outcome"]] = (properties, attachments)
+
+    assert sorted(cases) == ["fail", "pass"]
+    for outcome, (properties, attachments) in cases.items():
+        assert properties["setup"] == "a"
+        assert properties["teardown"] == "c"
+        assert attachments == {
+            "setup.txt": "from setup",
+            "path.txt": outcome,
+            "teardown.txt": "from teardown",
+        }
