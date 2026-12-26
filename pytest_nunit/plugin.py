@@ -111,6 +111,17 @@ def pytest_configure(config):
             show_user_domain=config.getini("nunit_show_user_domain"),
             attach_on=config.getini("nunit_attach_on"),
             filters=filters,
+            settings={
+                name: getattr(config.option, name)
+                for name in (
+                    "capture",
+                    "maxfail",
+                    "verbose",
+                    "tbstyle",
+                    "strict_markers",
+                )
+                if hasattr(config.option, name)
+            },
         )
         config.pluginmanager.register(config._nunitxml)
 
@@ -267,11 +278,13 @@ class NunitXML:
         show_user_domain=False,
         attach_on="any",
         filters=None,
+        settings=None,
     ):
         logfile = os.path.expanduser(os.path.expandvars(logfile))
         self.logfile = os.path.normpath(os.path.abspath(logfile))
         self.prefix = prefix
         self.suite_name = suite_name
+        self.settings = settings or {}
         self.stats = dict.fromkeys(
             ["error", "passed", "failure", "skipped", "total", "asserts"], 0
         )

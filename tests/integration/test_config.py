@@ -1,4 +1,5 @@
 import os
+import xml.etree.ElementTree as ET
 
 import xmlschema
 
@@ -39,3 +40,30 @@ def test_prefix(testdir, tmpdir):
     assert out["test-suite"]["@failed"] == 0
     assert out["test-suite"]["@skipped"] == 0
     assert out["test-suite"]["test-case"]["@name"] == "test1.test_prefix.py::test_basic"
+
+
+def test_runtime_settings(testdir, tmpdir):
+    testdir.makepyfile("def test_basic(): pass")
+    testdir.makeconftest("def pytest_addoption(parser): parser.addoption('--secret')")
+    outfile = tmpdir.join("settings.xml")
+    result = testdir.runpytest(
+        "--nunit-xml=" + str(outfile),
+        "--capture=sys",
+        "--maxfail=3",
+        "--tb=short",
+        "--secret=not-for-report",
+    )
+    assert result.ret == 0
+    root = ET.parse(str(outfile)).getroot()
+    suite = root.find("test-suite")
+    assert suite is not None
+    case = suite.find("test-case")
+    assert case is not None
+    for node in (suite, case):
+        settings = {
+            s.get("name"): s.get("value") for s in node.findall("settings/setting")
+        }
+        assert settings["capture"] == "sys"
+        assert settings["maxfail"] == "3"
+        assert settings["tbstyle"] == "short"
+    assert "not-for-report" not in outfile.read()
