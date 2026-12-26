@@ -35,6 +35,11 @@ A string value to set the file name of the generated XML file.
 
 Argument takes a path to the output file, either relative, or absolute.
 
+The output includes selected pytest runtime options in each test suite and
+test case: ``capture``, ``maxfail``, ``verbose``, ``tbstyle`` and, when
+available, ``strict_markers``. Other options, including plugin-defined
+options, are omitted to avoid exposing arbitrary configuration values.
+
 ``--nunit-prefix``
 ~~~~~~~~~~~~~~~~~~
 

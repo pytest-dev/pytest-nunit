@@ -10,10 +10,11 @@ from _pytest._code.code import ExceptionChainRepr
 from .attrs2xml import AttrsXmlRenderer, CdataComment
 from .models.nunit import (AttachmentsType, AttachmentType, EnvironmentType,
                            FailureType, PropertyBagType, PropertyType,
-                           ReasonType, TestCaseElementType, TestFilterType,
-                           TestResultType, TestRunStateType, TestRunType,
-                           TestStatusType, TestSuiteElementType,
-                           TestSuiteTypeType, ValueMatchFilterType)
+                           ReasonType, SettingsType, SettingType,
+                           TestCaseElementType, TestFilterType, TestResultType,
+                           TestRunStateType, TestRunType, TestStatusType,
+                           TestSuiteElementType, TestSuiteTypeType,
+                           ValueMatchFilterType)
 
 FRAMEWORK_VERSION = "3.6.2"  # Nunit version this was based on
 CLR_VERSION = sys.version
@@ -136,6 +137,17 @@ class NunitTestRun(object):
         self.nunitxml = nunitxml
 
     @property
+    def settings(self):
+        if not self.nunitxml.settings:
+            return None
+        return SettingsType(
+            setting=[
+                SettingType(item=None, name=name, value=str(value))
+                for name, value in self.nunitxml.settings.items()
+            ]
+        )
+
+    @property
     def environment(self):
         return EnvironmentType(
             framework_version=FRAMEWORK_VERSION,
@@ -165,7 +177,7 @@ class NunitTestRun(object):
                     ]
                 ),
                 environment=self.environment,
-                settings=None,  # TODO : Add settings as optional fixture
+                settings=self.settings,  # TODO : Add settings as optional fixture
                 failure=FailureType(
                     message=CdataComment(
                         text=str(case["error"])
@@ -212,7 +224,7 @@ class NunitTestRun(object):
                     property=[PropertyType(name="python_version", value=sys.version)]
                 ),
                 environment=self.environment,
-                settings=None,
+                settings=self.settings,
                 failure=None,
                 reason=None,
                 output=None,
